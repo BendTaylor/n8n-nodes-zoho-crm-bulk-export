@@ -8,8 +8,12 @@ import type {
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
 import { csvToObjects } from './csv';
+import { getFields, getModules } from './loadOptions';
 import { extractCsv } from './unzip';
 import { createJob, downloadResult, waitForJob } from './zohoApi';
+
+// Above this number Zoho ignores the selection and exports every field.
+const MAX_FIELDS = 200;
 
 export class ZohoCrmBulkExport implements INodeType {
 	// Everything the editor needs to draw the node. No code runs from here.
@@ -28,14 +32,14 @@ export class ZohoCrmBulkExport implements INodeType {
 		credentials: [{ name: 'zohoCrmBulkExportOAuth2Api', required: true }],
 		properties: [
 			{
-				displayName: 'Module',
+				displayName: 'Module Name or ID',
 				name: 'module',
 				type: 'options',
 				required: true,
-				noDataExpression: true,
-				options: [{ name: 'Contacts', value: 'Contacts' }],
+				typeOptions: { loadOptionsMethod: 'getModules' },
 				default: 'Contacts',
-				description: 'The Zoho CRM module to export',
+				description:
+					'The Zoho CRM module to export. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 			},
 			{
 				displayName: 'Operation',
@@ -46,14 +50,14 @@ export class ZohoCrmBulkExport implements INodeType {
 				default: 'export',
 			},
 			{
-				displayName: 'Fields',
+				displayName: 'Field Names or IDs',
 				name: 'fields',
-				type: 'string',
-				required: true,
-				default: 'First_Name,Last_Name,Email,Phone,Created_Time',
-				placeholder: 'e.g. Last_Name,Email',
+				type: 'multiOptions',
+				// Load the list again when another module is chosen.
+				typeOptions: { loadOptionsMethod: 'getFields', loadOptionsDependsOn: ['module'] },
+				default: [],
 				description:
-					'Comma-separated API names of the fields to export. Zoho always adds the record ID.',
+					'The fields to export. Leave empty to export all fields. Zoho always adds the record ID. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 			},
 			{
 				displayName: 'Options',
@@ -83,6 +87,9 @@ export class ZohoCrmBulkExport implements INodeType {
 		],
 	};
 
+	// Functions the editor calls to fill the lists above.
+	methods = { loadOptions: { getModules, getFields } };
+
 	// Runs once per execution and receives all input items together.
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
 		const items = this.getInputData();
@@ -91,10 +98,13 @@ export class ZohoCrmBulkExport implements INodeType {
 		for (let i = 0; i < items.length; i++) {
 			try {
 				const moduleName = this.getNodeParameter('module', i) as string;
-				const fields = (this.getNodeParameter('fields', i) as string)
-					.split(',')
-					.map((field) => field.trim())
-					.filter((field) => field !== '');
+				const fields = this.getNodeParameter('fields', i) as string[];
+				if (fields.length > MAX_FIELDS) {
+					throw new NodeOperationError(
+						this.getNode(),
+						`Select at most ${MAX_FIELDS} fields, or none to export all fields`,
+					);
+				}
 				const options = this.getNodeParameter('options', i) as {
 					maxWait?: number;
 					pollInterval?: number;

@@ -10,10 +10,13 @@ const completed = (more_records = false) =>
 	state('COMPLETED', { count: 2, download_url: '/crm/bulk/v8/read/42/result', more_records });
 
 /** Runs the node with a fake n8n context that answers each request with the next response. */
-async function run(responses, { options = { pollInterval: 0.01 }, continueOnFail = false } = {}) {
+async function run(
+	responses,
+	{ options = { pollInterval: 0.01 }, continueOnFail = false, fields = ['Last_Name', 'Email'] } = {},
+) {
 	const requests = [];
 	const hints = [];
-	const parameters = { module: 'Contacts', fields: 'Last_Name, Email', options };
+	const parameters = { module: 'Contacts', fields, options };
 	const context = {
 		getInputData: () => [{ json: {} }],
 		getNodeParameter: (name) => parameters[name],
@@ -72,4 +75,52 @@ test('fails clearly when Zoho rejects the job, the job fails, or it takes too lo
 test('returns the error as data when the node is set to continue on error', async () => {
 	const { output } = await run([created, state('FAILURE')], { continueOnFail: true });
 	assert.match(output[0].json.error, /failed/);
+});
+
+test('exports all fields when none are chosen, and refuses more than 200', async () => {
+	const { requests } = await run([created, completed(), zip], { fields: [] });
+	assert.deepEqual(requests[0].body.query, { module: { api_name: 'Contacts' } });
+
+	const tooMany = Array.from({ length: 201 }, (_, n) => `Field_${n}`);
+	await assert.rejects(run([created], { fields: tooMany }), /at most 200 fields/);
+});
+
+/** Calls one of the functions that fill a list in the editor. */
+async function load(method, response) {
+	const requests = [];
+	const context = {
+		getCurrentNodeParameter: () => 'Leads',
+		getCredentials: async () => ({ oauthTokenData: { api_domain: 'https://zoho.test' } }),
+		helpers: {
+			async httpRequestWithAuthentication(_credential, request) {
+				requests.push(request);
+				return response;
+			},
+		},
+	};
+	const node = new nodeModule.ZohoCrmBulkExport();
+	return { list: await node.methods.loadOptions[method].call(context), requests };
+}
+
+test('lists only modules that can be exported, sorted by name', async () => {
+	const { list } = await load('getModules', {
+		modules: [
+			{ api_name: 'Events', plural_label: 'Meetings', api_supported: true },
+			{ api_name: 'Leads', plural_label: 'Leads', api_supported: true },
+			{ api_name: 'Notes', plural_label: 'Notes', api_supported: true },
+			{ api_name: 'Home', plural_label: 'Home', api_supported: false },
+		],
+	});
+	assert.deepEqual(list, [
+		{ name: 'Leads', value: 'Leads' },
+		{ name: 'Meetings (Events)', value: 'Events' },
+	]);
+});
+
+test('lists the fields of the chosen module', async () => {
+	const { list, requests } = await load('getFields', {
+		fields: [{ api_name: 'Last_Name', field_label: 'Last Name' }],
+	});
+	assert.deepEqual(list, [{ name: 'Last Name (Last_Name)', value: 'Last_Name' }]);
+	assert.deepEqual(requests[0].qs, { module: 'Leads' });
 });
