@@ -18,7 +18,7 @@ It works with every module the Bulk Read API supports, such as Leads, Contacts, 
 
 ## Installation
 
-In a self-hosted n8n, open **Settings > Community nodes > Install** and enter `n8n-nodes-zoho-crm-bulk-export`. This works once the package is published to npm. Until then, use the development setup below.
+In a self-hosted n8n, open **Settings > Community nodes > Install** and enter `n8n-nodes-zoho-crm-bulk-export`.
 
 ## Credentials
 
