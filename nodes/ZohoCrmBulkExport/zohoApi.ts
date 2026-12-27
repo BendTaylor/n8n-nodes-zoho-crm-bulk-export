@@ -50,10 +50,12 @@ export async function createJob(
 	this: IExecuteFunctions,
 	moduleName: string,
 	fields: string[],
+	criteria?: IDataObject,
 ): Promise<string> {
 	const query: IDataObject = { module: { api_name: moduleName } };
 	// Without a fields key, Zoho exports every field of the module.
 	if (fields.length > 0) query.fields = fields;
+	if (criteria) query.criteria = criteria;
 
 	const response = await zohoRequest.call(this, JOBS_PATH, {
 		method: 'POST',

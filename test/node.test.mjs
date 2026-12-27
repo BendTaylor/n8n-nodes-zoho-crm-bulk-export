@@ -12,14 +12,22 @@ const completed = (more_records = false) =>
 /** Runs the node with a fake n8n context that answers each request with the next response. */
 async function run(
 	responses,
-	{ options = { pollInterval: 0.01 }, continueOnFail = false, fields = ['Last_Name', 'Email'] } = {},
+	{ options = { pollInterval: 0.01 }, continueOnFail = false, ...changes } = {},
 ) {
 	const requests = [];
 	const hints = [];
-	const parameters = { module: 'Contacts', fields, options };
+	const parameters = {
+		module: 'Contacts',
+		fields: ['Last_Name', 'Email'],
+		dateFilter: 'none',
+		combine: 'AND',
+		options,
+		...changes,
+	};
 	const context = {
 		getInputData: () => [{ json: {} }],
-		getNodeParameter: (name) => parameters[name],
+		getNodeParameter: (name, _item, fallback) => parameters[name] ?? fallback,
+		getTimezone: () => 'Europe/Amsterdam',
 		getNode: () => ({ name: 'Test', type: 'test', typeVersion: 1, parameters: {} }),
 		getCredentials: async () => ({ oauthTokenData: { api_domain: 'https://zoho.test' } }),
 		getExecutionCancelSignal: () => undefined,
@@ -123,4 +131,16 @@ test('lists the fields of the chosen module', async () => {
 	});
 	assert.deepEqual(list, [{ name: 'Last Name (Last_Name)', value: 'Last_Name' }]);
 	assert.deepEqual(requests[0].qs, { module: 'Leads' });
+});
+
+test('sends the filters to Zoho', async () => {
+	const { requests } = await run([created, completed(), zip], {
+		dateFilter: 'modified',
+		after: '2026-01-01T00:00:00',
+	});
+	assert.deepEqual(requests[0].body.query.criteria, {
+		field: { api_name: 'Modified_Time' },
+		comparator: 'greater_equal',
+		value: '2026-01-01T00:00:00+01:00',
+	});
 });
