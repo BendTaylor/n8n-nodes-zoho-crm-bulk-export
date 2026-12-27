@@ -1,0 +1,18 @@
+{
+	"node": "n8n-nodes-zoho-crm-bulk-export.zohoCrmBulkExport",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Sales"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://github.com/BendTaylor/n8n-nodes-zoho-crm-bulk-export#credentials"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://github.com/BendTaylor/n8n-nodes-zoho-crm-bulk-export#readme"
+			}
+		]
+	}
+}
