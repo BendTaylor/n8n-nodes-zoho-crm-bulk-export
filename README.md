@@ -20,6 +20,8 @@ It works with every module the Bulk Read API supports, such as Leads, Contacts, 
 
 In a self-hosted n8n, open **Settings > Community nodes > Install** and enter `n8n-nodes-zoho-crm-bulk-export`.
 
+Until this node is verified by n8n, the owner of the n8n instance must set the environment variable `N8N_UNVERIFIED_PACKAGES_ENABLED=true` and restart n8n. Without it, recent n8n versions do not show the **Install** button.
+
 ## Credentials
 
 1. Open the Zoho API console for your region, for example <https://api-console.zoho.eu>, and add a **Server-based Application**.
