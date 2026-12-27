@@ -63,6 +63,7 @@ Under `npm run dev`, n8n gives local nodes the prefix `CUSTOM`. Before importing
 ## Limitations
 
 - Notes, Attachments and Emails are not supported by the Bulk Read API.
+- Custom modules should work according to Zoho's documentation, but are untested.
 - Exports of more than 200,000 records are tested against simulated Zoho responses only.
 - Limit saves n8n items, not Zoho work: Zoho still prepares a full job.
 - Zoho cannot sort the records, and its documentation does not say how deleted records are handled. Do not rely on this node to detect deletions.
