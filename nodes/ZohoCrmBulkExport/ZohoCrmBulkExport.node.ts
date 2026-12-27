@@ -165,10 +165,26 @@ export class ZohoCrmBulkExport implements INodeType {
 				description: 'How to combine the conditions with each other',
 			},
 			{
+				displayName: 'Output',
+				name: 'output',
+				type: 'options',
+				options: [
+					{
+						name: 'CSV File',
+						value: 'file',
+						description: 'One file per 200,000 records. Uses less memory for large exports.',
+					},
+					{ name: 'Rows', value: 'rows', description: 'One item per record' },
+				],
+				default: 'rows',
+				description: 'What the node returns',
+			},
+			{
 				displayName: 'Return All',
 				name: 'returnAll',
 				type: 'boolean',
 				default: true,
+				displayOptions: { show: { output: ['rows'] } },
 				description: 'Whether to return all results or only up to a given limit',
 			},
 			{
@@ -177,7 +193,7 @@ export class ZohoCrmBulkExport implements INodeType {
 				type: 'number',
 				typeOptions: { minValue: 1 },
 				default: 50,
-				displayOptions: { show: { returnAll: [false] } },
+				displayOptions: { show: { output: ['rows'], returnAll: [false] } },
 				description: 'Max number of results to return',
 			},
 			{
@@ -242,12 +258,14 @@ export class ZohoCrmBulkExport implements INodeType {
 					this.getTimezone(),
 				);
 
-				const returnAll = this.getNodeParameter('returnAll', i) as boolean;
+				const asFile = this.getNodeParameter('output', i) === 'file';
+				const returnAll = asFile || (this.getNodeParameter('returnAll', i) as boolean);
 				const limit = returnAll ? Infinity : (this.getNodeParameter('limit', i) as number);
 
 				// One job returns at most 200,000 records, so repeat until Zoho has no more.
 				let pageToken: string | undefined;
 				let rowCount = 0;
+				let part = 0;
 				do {
 					const jobId = await createJob.call(this, moduleName, fields, criteria, pageToken);
 					const result = await waitForJob.call(
@@ -261,11 +279,22 @@ export class ZohoCrmBulkExport implements INodeType {
 					const zip = await downloadResult.call(this, result.download_url);
 					const csv = await extractCsv(zip);
 
-					// A loop, not push(...rows): spreading 200,000 arguments overflows the stack.
-					for (const row of csvToObjects(csv)) {
-						if (rowCount === limit) break;
-						returnData.push({ json: row, pairedItem: { item: i } });
-						rowCount++;
+					part++;
+
+					if (asFile) {
+						const fileName = `${moduleName}-${part}.csv`;
+						returnData.push({
+							json: { module: moduleName, part, records: result.count, fileName },
+							binary: { data: await this.helpers.prepareBinaryData(csv, fileName, 'text/csv') },
+							pairedItem: { item: i },
+						});
+					} else {
+						// A loop, not push(...rows): spreading 200,000 arguments overflows the stack.
+						for (const row of csvToObjects(csv.toString('utf8'))) {
+							if (rowCount === limit) break;
+							returnData.push({ json: row, pairedItem: { item: i } });
+							rowCount++;
+						}
 					}
 
 					if (rowCount >= limit || !result.more_records) break;

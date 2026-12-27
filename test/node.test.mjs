@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import nodeModule from '../dist/nodes/ZohoCrmBulkExport/ZohoCrmBulkExport.node.js';
+import unzip from '../dist/nodes/ZohoCrmBulkExport/unzip.js';
 
 const zip = readFileSync(new URL('./fixtures/contacts.zip', import.meta.url));
 const created = { data: [{ status: 'success', details: { id: '42' } }] };
@@ -25,6 +26,7 @@ async function run(
 		fields: ['Last_Name', 'Email'],
 		dateFilter: 'none',
 		combine: 'AND',
+		output: 'rows',
 		returnAll: true,
 		options,
 		...changes,
@@ -38,6 +40,7 @@ async function run(
 		getExecutionCancelSignal: () => undefined,
 		continueOnFail: () => continueOnFail,
 		helpers: {
+			prepareBinaryData: async (data, fileName, mimeType) => ({ data, fileName, mimeType }),
 			async httpRequestWithAuthentication(_credential, request) {
 				requests.push(request);
 				return responses.length > 1 ? responses.shift() : responses[0];
@@ -172,4 +175,23 @@ test('sends the filters to Zoho', async () => {
 		comparator: 'greater_equal',
 		value: '2026-01-01T00:00:00+01:00',
 	});
+});
+
+test('returns one unchanged CSV file per job', async () => {
+	const { output } = await run(
+		[
+			created, completed({ more_records: true, next_page_token: 'abc' }), zip,
+			created, completed(), zip,
+		],
+		{ output: 'file' },
+	);
+	assert.equal(output.length, 2);
+	assert.deepEqual(output[1].json, {
+		module: 'Contacts',
+		part: 2,
+		records: 2,
+		fileName: 'Contacts-2.csv',
+	});
+	assert.equal(output[1].binary.data.mimeType, 'text/csv');
+	assert.deepEqual(output[1].binary.data.data, await unzip.extractCsv(zip));
 });

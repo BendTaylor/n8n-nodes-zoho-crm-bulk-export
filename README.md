@@ -1,8 +1,10 @@
 # n8n-nodes-zoho-crm-bulk-export
 
-An [n8n](https://n8n.io) community node that exports Zoho CRM contacts with the [Bulk Read API](https://www.zoho.com/crm/developer/docs/api/v8/bulk-read/overview.html).
+An [n8n](https://n8n.io) community node that exports Zoho CRM records with the [Bulk Read API](https://www.zoho.com/crm/developer/docs/api/v8/bulk-read/overview.html).
 
-n8n's built-in Zoho CRM node reads records in pages of 200. This node starts one bulk read job for up to 200,000 records, waits until it is ready, downloads and unzips the CSV, and returns one n8n item per record.
+n8n's built-in Zoho CRM node reads records in pages of 200. This node starts a bulk read job for up to 200,000 records, waits until it is ready, downloads and unzips the CSV, and returns one n8n item per record or a CSV file. If there are more records, it runs the next job by itself.
+
+It works with every module the Bulk Read API supports, such as Leads, Contacts, Accounts, Deals, Calls, Tasks, Meetings and custom modules.
 
 ![Demo workflow](demo/screenshot.png)
 
@@ -12,6 +14,7 @@ n8n's built-in Zoho CRM node reads records in pages of 200. This node starts one
 2. `GET /crm/bulk/v8/read/{id}` is polled until the job is `COMPLETED`.
 3. The zip file is downloaded and unzipped in memory.
 4. The CSV is parsed into rows. Empty cells become `null`; all other values stay strings, so long record IDs and leading zeros survive.
+5. While Zoho reports more records, the next job continues with the page token of the last one.
 
 ## Installation
 
@@ -23,17 +26,31 @@ In a self-hosted n8n, open **Settings > Community nodes > Install** and enter `n
 2. In n8n, create a **Zoho CRM Bulk Export OAuth2 API** credential and copy its **OAuth Redirect URL** into the Zoho application.
 3. Copy the client ID and secret from Zoho into n8n, choose your data center, and click **Connect my account**.
 
-The credential asks for two scopes only: `ZohoCRM.bulk.read` and `ZohoCRM.modules.contacts.READ`.
+The credential asks for read-only access:
+
+| Scope | Used for |
+| --- | --- |
+| `ZohoCRM.bulk.read` | Running bulk read jobs |
+| `ZohoCRM.modules.READ` | Reading the records |
+| `ZohoCRM.settings.modules.READ` | Filling the module list |
+| `ZohoCRM.settings.fields.READ` | Filling the field lists |
 
 ## Parameters
 
 | Parameter | Description |
 | --- | --- |
-| Module | The module to export. Currently Contacts. |
+| Module | The module to export, loaded from your Zoho account. |
 | Operation | Export. |
-| Fields | Comma-separated API names, such as `Last_Name,Email`. |
-| Max Wait (Seconds) | Fail if the job takes longer than this. Default 600. |
+| Fields | The fields to export, up to 200. Leave empty for all fields. Use an expression for related fields, such as `{{ ["Last_Name", "Account_Name.Account_Name"] }}`. |
+| Date Filter | Only records created or modified in a period. After is included, Before is not. |
+| Conditions | Only records that match, for example `Lead_Status` equals `Contacted`. Zoho does not accept every operator for every type of field. |
+| Combine Conditions | Whether all conditions must match, or any of them. |
+| Output | One item per record, or one CSV file per 200,000 records. |
+| Return All, Limit | For rows: return everything, or stop at a number of records. |
+| Max Wait (Seconds) | Fail if one job takes longer than this. Default 600. |
 | Poll Interval (Seconds) | Pause between status checks. Default 5. |
+
+To export only recent changes, set Date Filter to Created or Modified and After to `{{ $now.minus({ days: 2 }) }}`.
 
 The node runs once per input item, so each item starts its own export job.
 
@@ -45,9 +62,12 @@ Under `npm run dev`, n8n gives local nodes the prefix `CUSTOM`. Before importing
 
 ## Limitations
 
-- Contacts only.
-- The first 200,000 records per run. The node shows a warning if there are more.
-- The export is held in memory, so very large exports need enough RAM.
+- Notes, Attachments and Emails are not supported by the Bulk Read API.
+- Exports of more than 200,000 records are tested against simulated Zoho responses only.
+- Limit saves n8n items, not Zoho work: Zoho still prepares a full job.
+- Zoho cannot sort the records, and its documentation does not say how deleted records are handled. Do not rely on this node to detect deletions.
+- Exports are held in memory. For very large exports, choose CSV File.
+- Each job costs 50 Zoho API credits.
 
 ## Development
 
