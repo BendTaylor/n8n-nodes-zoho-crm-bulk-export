@@ -7,9 +7,8 @@ const MAX_CONDITIONS = 25;
 // Zoho's way to write "no value".
 const EMPTY = '${EMPTY}';
 
-// Which fields each choice of the Date Filter looks at.
-const DATE_FIELDS: Record<string, string[]> = {
-	none: [],
+// Which fields each choice of Date Field looks at.
+const DATE_FIELDS = {
 	created: ['Created_Time'],
 	modified: ['Modified_Time'],
 	createdOrModified: ['Created_Time', 'Modified_Time'],
@@ -21,43 +20,47 @@ export interface Condition {
 	value?: string;
 }
 
+/** The Filters menu of the node. It only contains what the user added. */
 export interface Filters {
-	dateFilter: string;
+	dateField?: keyof typeof DATE_FIELDS;
 	after?: unknown;
 	before?: unknown;
-	conditions: Condition[];
-	combine: string;
+	conditions?: { values?: Condition[] };
+	combine?: string;
 }
 
 /** Turns the filters of the form into Zoho's criteria. Returns undefined without filters. */
 export function buildCriteria(filters: Filters, timezone: string): IDataObject | undefined {
-	const dateFields = DATE_FIELDS[filters.dateFilter] ?? [];
-	if (dateFields.length > 0 && !filters.after && !filters.before) {
-		throw new Error('The Date Filter needs a date in After, Before or both');
+	const { dateField, after, before } = filters;
+	const conditions = filters.conditions?.values ?? [];
+
+	// Added but empty, for example by an expression. Ignoring it would export too much.
+	if ('after' in filters && !after) throw new Error('The filter "After" needs a date');
+	if ('before' in filters && !before) throw new Error('The filter "Before" needs a date');
+	if (dateField && !after && !before) {
+		throw new Error('The filter "Date Field" needs a date in After, Before or both');
 	}
+
+	const dateFields = after || before ? DATE_FIELDS[dateField ?? 'createdOrModified'] : [];
 
 	// For every date field: after AND before. Between the date fields: OR.
 	const dateRanges = dateFields.map((field) => {
 		const range: IDataObject[] = [];
-		if (filters.after) {
-			range.push(rule(field, 'greater_equal', toZohoTime(filters.after, timezone)));
-		}
-		if (filters.before) {
-			range.push(rule(field, 'less_than', toZohoTime(filters.before, timezone)));
-		}
+		if (after) range.push(rule(field, 'greater_equal', toZohoTime(after, timezone)));
+		if (before) range.push(rule(field, 'less_than', toZohoTime(before, timezone)));
 		return group(range, 'AND');
 	});
 
-	const datesPerField = (filters.after ? 1 : 0) + (filters.before ? 1 : 0);
-	const total = dateFields.length * datesPerField + filters.conditions.length;
+	const datesPerField = (after ? 1 : 0) + (before ? 1 : 0);
+	const total = dateFields.length * datesPerField + conditions.length;
 	if (total > MAX_CONDITIONS) {
 		throw new Error(`Zoho accepts at most ${MAX_CONDITIONS} conditions, but there are ${total}`);
 	}
 
 	const parts: IDataObject[] = [];
 	if (dateRanges.length > 0) parts.push(group(dateRanges, 'OR'));
-	if (filters.conditions.length > 0) {
-		parts.push(group(filters.conditions.map(toRule), filters.combine));
+	if (conditions.length > 0) {
+		parts.push(group(conditions.map(toRule), filters.combine ?? 'AND'));
 	}
 	return parts.length > 0 ? group(parts, 'AND') : undefined;
 }

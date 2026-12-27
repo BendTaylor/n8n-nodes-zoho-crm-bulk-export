@@ -44,15 +44,15 @@ The credential asks for read-only access:
 | Module | The module to export, loaded from your Zoho account. |
 | Operation | Export. |
 | Fields | The fields to export, up to 200. Leave empty for all fields. Use an expression for related fields, such as `{{ ["Last_Name", "Account_Name.Account_Name"] }}`. |
-| Date Filter | Only records created or modified in a period. After is included, Before is not. |
-| Conditions | Only records that match, for example `Lead_Status` equals `Contacted`. Zoho does not accept every operator for every type of field. |
-| Combine Conditions | Whether all conditions must match, or any of them. |
+| Filters: After, Before, Date Field | Only records created or modified in a period. After is included, Before is not. |
+| Filters: Conditions | Only records that match, for example `Lead_Status` equals `Contacted`. Zoho does not accept every operator for every type of field. |
+| Filters: Combine Conditions | Whether all conditions must match (the default), or any of them. |
 | Output | One item per record, or one CSV file per 200,000 records. |
 | Return All, Limit | For rows: return everything, or stop at a number of records. |
 | Max Wait (Seconds) | Fail if one job takes longer than this. Default 600. |
 | Poll Interval (Seconds) | Pause between status checks. Default 5. |
 
-To export only recent changes, set Date Filter to Created or Modified and After to `{{ $now.minus({ days: 2 }) }}`.
+To export only recent changes, add the filter After and set it to `{{ $now.minus({ days: 2 }) }}`.
 
 The node runs once per input item, so each item starts its own export job.
 
