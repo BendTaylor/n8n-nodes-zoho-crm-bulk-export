@@ -26,7 +26,7 @@ export class ZohoCrmBulkExport implements INodeType {
 		group: ['input'],
 		version: [1],
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["module"]}}',
-		description: 'Export up to 200,000 Zoho CRM records with one bulk read job',
+		description: 'Export large numbers of Zoho CRM records with the Bulk Read API',
 		defaults: { name: 'Zoho CRM Bulk Export' },
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
@@ -165,6 +165,22 @@ export class ZohoCrmBulkExport implements INodeType {
 				description: 'How to combine the conditions with each other',
 			},
 			{
+				displayName: 'Return All',
+				name: 'returnAll',
+				type: 'boolean',
+				default: true,
+				description: 'Whether to return all results or only up to a given limit',
+			},
+			{
+				displayName: 'Limit',
+				name: 'limit',
+				type: 'number',
+				typeOptions: { minValue: 1 },
+				default: 50,
+				displayOptions: { show: { returnAll: [false] } },
+				description: 'Max number of results to return',
+			},
+			{
 				displayName: 'Options',
 				name: 'options',
 				type: 'collection',
@@ -177,7 +193,7 @@ export class ZohoCrmBulkExport implements INodeType {
 						type: 'number',
 						typeOptions: { minValue: 1 },
 						default: 600,
-						description: 'How long to wait for Zoho to finish the job before failing',
+						description: 'How long to wait for Zoho to finish one job (up to 200,000 records) before failing',
 					},
 					{
 						displayName: 'Poll Interval (Seconds)',
@@ -226,29 +242,43 @@ export class ZohoCrmBulkExport implements INodeType {
 					this.getTimezone(),
 				);
 
-				const jobId = await createJob.call(this, moduleName, fields, criteria);
-				const result = await waitForJob.call(
-					this,
-					jobId,
-					options.maxWait ?? 600,
-					options.pollInterval ?? 5,
-				);
-				const zip = await downloadResult.call(this, result.download_url);
-				const csv = await extractCsv(zip);
+				const returnAll = this.getNodeParameter('returnAll', i) as boolean;
+				const limit = returnAll ? Infinity : (this.getNodeParameter('limit', i) as number);
 
-				// A loop, not push(...rows): spreading 200,000 arguments overflows the stack.
-				for (const row of csvToObjects(csv)) {
-					returnData.push({ json: row, pairedItem: { item: i } });
-				}
+				// One job returns at most 200,000 records, so repeat until Zoho has no more.
+				let pageToken: string | undefined;
+				let rowCount = 0;
+				do {
+					const jobId = await createJob.call(this, moduleName, fields, criteria, pageToken);
+					const result = await waitForJob.call(
+						this,
+						jobId,
+						options.maxWait ?? 600,
+						options.pollInterval ?? 5,
+					);
+					if (result.count === 0) break; // nothing matched, so there is nothing to download
 
-				// Never cut data off silently.
-				if (result.more_records) {
-					this.addExecutionHints({
-						message: `${moduleName} has more than 200,000 records. Only the first 200,000 were exported.`,
-						type: 'warning',
-						location: 'outputPane',
-					});
-				}
+					const zip = await downloadResult.call(this, result.download_url);
+					const csv = await extractCsv(zip);
+
+					// A loop, not push(...rows): spreading 200,000 arguments overflows the stack.
+					for (const row of csvToObjects(csv)) {
+						if (rowCount === limit) break;
+						returnData.push({ json: row, pairedItem: { item: i } });
+						rowCount++;
+					}
+
+					if (rowCount >= limit || !result.more_records) break;
+
+					// Never cut data off silently.
+					if (!result.next_page_token) {
+						throw new NodeOperationError(
+							this.getNode(),
+							'Zoho has more records, but did not say how to continue. The export is incomplete.',
+						);
+					}
+					pageToken = result.next_page_token;
+				} while (pageToken);
 			} catch (error) {
 				// "On Error: Continue" in the node settings: pass the error on as data.
 				if (this.continueOnFail()) {

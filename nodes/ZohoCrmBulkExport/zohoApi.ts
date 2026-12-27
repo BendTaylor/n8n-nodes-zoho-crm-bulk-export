@@ -13,6 +13,7 @@ export interface JobResult {
 	count: number;
 	download_url: string;
 	more_records: boolean;
+	next_page_token?: string;
 }
 
 interface Job {
@@ -51,11 +52,14 @@ export async function createJob(
 	moduleName: string,
 	fields: string[],
 	criteria?: IDataObject,
+	pageToken?: string,
 ): Promise<string> {
 	const query: IDataObject = { module: { api_name: moduleName } };
 	// Without a fields key, Zoho exports every field of the module.
 	if (fields.length > 0) query.fields = fields;
 	if (criteria) query.criteria = criteria;
+	// Continue where the previous job stopped.
+	if (pageToken) query.page_token = pageToken;
 
 	const response = await zohoRequest.call(this, JOBS_PATH, {
 		method: 'POST',

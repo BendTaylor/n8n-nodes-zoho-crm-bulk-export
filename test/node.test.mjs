@@ -6,8 +6,13 @@ import nodeModule from '../dist/nodes/ZohoCrmBulkExport/ZohoCrmBulkExport.node.j
 const zip = readFileSync(new URL('./fixtures/contacts.zip', import.meta.url));
 const created = { data: [{ status: 'success', details: { id: '42' } }] };
 const state = (name, result) => ({ data: [{ state: name, result }] });
-const completed = (more_records = false) =>
-	state('COMPLETED', { count: 2, download_url: '/crm/bulk/v8/read/42/result', more_records });
+const completed = (changes) =>
+	state('COMPLETED', {
+		count: 2,
+		download_url: '/crm/bulk/v8/read/42/result',
+		more_records: false,
+		...changes,
+	});
 
 /** Runs the node with a fake n8n context that answers each request with the next response. */
 async function run(
@@ -15,12 +20,12 @@ async function run(
 	{ options = { pollInterval: 0.01 }, continueOnFail = false, ...changes } = {},
 ) {
 	const requests = [];
-	const hints = [];
 	const parameters = {
 		module: 'Contacts',
 		fields: ['Last_Name', 'Email'],
 		dateFilter: 'none',
 		combine: 'AND',
+		returnAll: true,
 		options,
 		...changes,
 	};
@@ -32,7 +37,6 @@ async function run(
 		getCredentials: async () => ({ oauthTokenData: { api_domain: 'https://zoho.test' } }),
 		getExecutionCancelSignal: () => undefined,
 		continueOnFail: () => continueOnFail,
-		addExecutionHints: (hint) => hints.push(hint),
 		helpers: {
 			async httpRequestWithAuthentication(_credential, request) {
 				requests.push(request);
@@ -41,11 +45,11 @@ async function run(
 		},
 	};
 	const output = await new nodeModule.ZohoCrmBulkExport().execute.call(context);
-	return { output: output[0], requests, hints };
+	return { output: output[0], requests };
 }
 
 test('creates a job, polls until it is ready, downloads and returns rows', async () => {
-	const { output, requests, hints } = await run([
+	const { output, requests } = await run([
 		created, state('ADDED'), state('IN PROGRESS'), completed(), zip,
 	]);
 	assert.deepEqual(requests.map((r) => `${r.method} ${r.url}`), [
@@ -63,12 +67,37 @@ test('creates a job, polls until it is ready, downloads and returns rows', async
 	assert.equal(output[0].json.Last_Name, 'Example, PhD');
 	assert.equal(output[1].json.Phone, null);
 	assert.deepEqual(output[1].pairedItem, { item: 0 });
-	assert.equal(hints.length, 0);
 });
 
-test('warns when Zoho has more records than one job returns', async () => {
-	const { hints } = await run([created, completed(true), zip]);
-	assert.match(hints[0].message, /more than 200,000/);
+test('continues with a new job while Zoho has more records', async () => {
+	const { output, requests } = await run([
+		created, completed({ more_records: true, next_page_token: 'abc' }), zip,
+		created, completed(), zip,
+	]);
+	const jobs = requests.filter((r) => r.method === 'POST').map((r) => r.body.query);
+	assert.equal(jobs.length, 2);
+	assert.equal('page_token' in jobs[0], false);
+	assert.deepEqual(jobs[1], { ...jobs[0], page_token: 'abc' });
+	assert.equal(output.length, 4);
+});
+
+test('fails when there are more records but no way to continue', async () => {
+	await assert.rejects(run([created, completed({ more_records: true }), zip]), /incomplete/);
+});
+
+test('stops at the limit without starting another job', async () => {
+	const { output, requests } = await run(
+		[created, completed({ more_records: true }), zip],
+		{ returnAll: false, limit: 1 },
+	);
+	assert.equal(output.length, 1);
+	assert.equal(requests.filter((r) => r.method === 'POST').length, 1);
+});
+
+test('returns nothing and downloads nothing when no record matches', async () => {
+	const { output, requests } = await run([created, completed({ count: 0 })]);
+	assert.equal(output.length, 0);
+	assert.equal(requests.length, 2);
 });
 
 test('fails clearly when Zoho rejects the job, the job fails, or it takes too long', async () => {
