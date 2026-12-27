@@ -7,7 +7,7 @@ const zip = readFileSync(new URL('./fixtures/contacts.zip', import.meta.url));
 
 test('extracts the CSV from a zip whose local header has no sizes', async () => {
 	const csv = await unzip.extractCsv(zip);
-	assert.match(csv, /Zoë,Tester,zoe@example\.com/);
+	assert.match(csv.toString('utf8'), /Zoë,Tester,zoe@example\.com/);
 });
 
 test('rejects data that is not a zip', async () => {

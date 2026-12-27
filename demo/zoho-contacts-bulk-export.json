@@ -18,7 +18,7 @@
 			"parameters": {
 				"module": "Contacts",
 				"operation": "export",
-				"fields": "First_Name,Last_Name,Email,Phone,Created_Time",
+				"fields": ["First_Name", "Last_Name", "Email", "Phone", "Created_Time"],
 				"options": {}
 			}
 		},

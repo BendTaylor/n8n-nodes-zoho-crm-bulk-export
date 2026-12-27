@@ -57,8 +57,9 @@ export class ZohoCrmBulkExportOAuth2Api implements ICredentialType {
 			displayName: 'Scope',
 			name: 'scope',
 			type: 'hidden',
-			// Least privilege: run bulk read jobs, and read Contacts. Nothing else.
-			default: 'ZohoCRM.bulk.read,ZohoCRM.modules.contacts.READ',
+			// Read-only: run bulk read jobs, read records, and list modules and fields.
+			default:
+				'ZohoCRM.bulk.read,ZohoCRM.modules.READ,ZohoCRM.settings.modules.READ,ZohoCRM.settings.fields.READ',
 		},
 		{
 			displayName: 'Auth URI Query Parameters',

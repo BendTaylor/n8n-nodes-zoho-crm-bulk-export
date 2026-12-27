@@ -1,4 +1,9 @@
-import type { IDataObject, IExecuteFunctions, IHttpRequestOptions } from 'n8n-workflow';
+import type {
+	IDataObject,
+	IExecuteFunctions,
+	IHttpRequestOptions,
+	ILoadOptionsFunctions,
+} from 'n8n-workflow';
 import { NodeOperationError, sleep } from 'n8n-workflow';
 
 const CREDENTIAL_NAME = 'zohoCrmBulkExportOAuth2Api';
@@ -8,6 +13,7 @@ export interface JobResult {
 	count: number;
 	download_url: string;
 	more_records: boolean;
+	next_page_token?: string;
 }
 
 interface Job {
@@ -16,8 +22,8 @@ interface Job {
 }
 
 /** One place for every call to Zoho: adds the regional base URL and the OAuth2 token. */
-async function zohoRequest(
-	this: IExecuteFunctions,
+export async function zohoRequest(
+	this: IExecuteFunctions | ILoadOptionsFunctions,
 	path: string,
 	options: Partial<IHttpRequestOptions> = {},
 ) {
@@ -45,10 +51,19 @@ export async function createJob(
 	this: IExecuteFunctions,
 	moduleName: string,
 	fields: string[],
+	criteria?: IDataObject,
+	pageToken?: string,
 ): Promise<string> {
+	const query: IDataObject = { module: { api_name: moduleName } };
+	// Without a fields key, Zoho exports every field of the module.
+	if (fields.length > 0) query.fields = fields;
+	if (criteria) query.criteria = criteria;
+	// Continue where the previous job stopped.
+	if (pageToken) query.page_token = pageToken;
+
 	const response = await zohoRequest.call(this, JOBS_PATH, {
 		method: 'POST',
-		body: { query: { module: { api_name: moduleName }, fields }, file_type: 'csv' },
+		body: { query, file_type: 'csv' },
 	});
 
 	// Zoho can report an error inside a successful HTTP response, so check the body too.

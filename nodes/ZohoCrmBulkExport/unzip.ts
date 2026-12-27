@@ -13,7 +13,7 @@ const DIRECTORY_ENTRY = 0x02014b50;
 
 const END_RECORD_SIZE = 22;
 
-export async function extractCsv(zip: Buffer): Promise<string> {
+export async function extractCsv(zip: Buffer): Promise<Buffer> {
 	// 1. The end record is at the end of the file, so search backwards for it.
 	let end = zip.length - END_RECORD_SIZE;
 	while (end >= 0 && zip.readUInt32LE(end) !== END_RECORD) end--;
@@ -49,7 +49,7 @@ export async function extractCsv(zip: Buffer): Promise<string> {
 			if (content.length !== originalSize) {
 				throw new Error(`"${name}" in the zip file is incomplete`);
 			}
-			return content.toString('utf8');
+			return content;
 		}
 
 		// Directory entries have variable length: 46 bytes + three variable parts.
