@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (not released yet)
+## 0.1.0
 
 - Export any Zoho CRM module that the Bulk Read API supports, including custom modules.
 - Choose the module and the fields from lists loaded from your Zoho account.
