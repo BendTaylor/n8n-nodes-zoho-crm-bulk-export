@@ -8,7 +8,7 @@ import type {
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
 import { csvToObjects } from './csv';
-import type { Condition } from './filters';
+import type { Filters } from './filters';
 import { buildCriteria } from './filters';
 import { getFields, getModules } from './loadOptions';
 import { extractCsv } from './unzip';
@@ -62,112 +62,122 @@ export class ZohoCrmBulkExport implements INodeType {
 					'The fields to export. Leave empty to export all fields. Zoho always adds the record ID. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 			},
 			{
-				displayName: 'Date Filter',
-				name: 'dateFilter',
-				type: 'options',
-				options: [
-					{ name: 'Created', value: 'created' },
-					{ name: 'Created or Modified', value: 'createdOrModified' },
-					{ name: 'Modified', value: 'modified' },
-					{ name: 'None', value: 'none' },
-				],
-				default: 'none',
-				description: 'Whether to export only records created or modified in a period',
-			},
-			{
-				displayName: 'After',
-				name: 'after',
-				type: 'dateTime',
-				default: '',
-				displayOptions: { hide: { dateFilter: ['none'] } },
-				description:
-					'Start of the period, including this moment. Uses the time zone of the workflow.',
-			},
-			{
-				displayName: 'Before',
-				name: 'before',
-				type: 'dateTime',
-				default: '',
-				displayOptions: { hide: { dateFilter: ['none'] } },
-				description: 'End of the period, excluding this moment. Uses the time zone of the workflow.',
-			},
-			{
-				displayName: 'Conditions',
-				name: 'conditions',
-				type: 'fixedCollection',
-				typeOptions: { multipleValues: true },
-				placeholder: 'Add Condition',
+				displayName: 'Filters',
+				name: 'filters',
+				type: 'collection',
+				placeholder: 'Add Filter',
 				default: {},
-				description: 'Export only records that match. Combined with the Date Filter if both are used.',
+				description: 'Export only some of the records. Without filters, all records are exported.',
 				options: [
 					{
-						displayName: 'Condition',
-						name: 'values',
-						values: [
+						displayName: 'After',
+						name: 'after',
+						type: 'dateTime',
+						default: '',
+						description:
+							'Start of the period, including this moment. Uses the time zone of the workflow.',
+					},
+					{
+						displayName: 'Before',
+						name: 'before',
+						type: 'dateTime',
+						default: '',
+						description:
+							'End of the period, excluding this moment. Uses the time zone of the workflow.',
+					},
+					{
+						displayName: 'Combine Conditions',
+						name: 'combine',
+						type: 'options',
+						options: [
+							{ name: 'All Must Match (AND)', value: 'AND' },
+							{ name: 'Any Can Match (OR)', value: 'OR' },
+						],
+						default: 'AND',
+						description: 'How to combine the conditions with each other',
+					},
+					{
+						displayName: 'Conditions',
+						name: 'conditions',
+						type: 'fixedCollection',
+						typeOptions: { multipleValues: true },
+						placeholder: 'Add Condition',
+						default: {},
+						description: 'Export only records that match. Dates and conditions must both match.',
+						options: [
 							{
-								displayName: 'Field Name or ID',
-								name: 'field',
-								type: 'options',
-								typeOptions: { loadOptionsMethod: 'getFields', loadOptionsDependsOn: ['module'] },
-								default: '',
-								description:
-									'The field to check. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-							},
-							{
-								displayName: 'Operator',
-								name: 'operator',
-								type: 'options',
-								options: [
-									{ name: 'Contains', value: 'contains' },
-									{ name: 'Does Not Contain', value: 'not_contains' },
-									{ name: 'Ends With', value: 'ends_with' },
-									{ name: 'Equals', value: 'equal' },
-									{ name: 'Greater Than', value: 'greater_than' },
-									{ name: 'Greater Than or Equal', value: 'greater_equal' },
-									{ name: 'Is Empty', value: 'is_empty' },
-									{ name: 'Is False', value: 'is_false' },
-									{ name: 'Is Not Empty', value: 'is_not_empty' },
-									{ name: 'Is Not One Of', value: 'not_in' },
-									{ name: 'Is One Of', value: 'in' },
-									{ name: 'Is True', value: 'is_true' },
-									{ name: 'Less Than', value: 'less_than' },
-									{ name: 'Less Than or Equal', value: 'less_equal' },
-									{ name: 'Not Equal', value: 'not_equal' },
-									{ name: 'Starts With', value: 'starts_with' },
+								displayName: 'Condition',
+								name: 'values',
+								values: [
+									{
+										displayName: 'Field Name or ID',
+										name: 'field',
+										type: 'options',
+										typeOptions: { loadOptionsMethod: 'getFields', loadOptionsDependsOn: ['module'] },
+										default: '',
+										description:
+											'The field to check. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+									},
+									{
+										displayName: 'Operator',
+										name: 'operator',
+										type: 'options',
+										options: [
+											{ name: 'Contains', value: 'contains' },
+											{ name: 'Does Not Contain', value: 'not_contains' },
+											{ name: 'Ends With', value: 'ends_with' },
+											{ name: 'Equals', value: 'equal' },
+											{ name: 'Greater Than', value: 'greater_than' },
+											{ name: 'Greater Than or Equal', value: 'greater_equal' },
+											{ name: 'Is Empty', value: 'is_empty' },
+											{ name: 'Is False', value: 'is_false' },
+											{ name: 'Is Not Empty', value: 'is_not_empty' },
+											{ name: 'Is Not One Of', value: 'not_in' },
+											{ name: 'Is One Of', value: 'in' },
+											{ name: 'Is True', value: 'is_true' },
+											{ name: 'Less Than', value: 'less_than' },
+											{ name: 'Less Than or Equal', value: 'less_equal' },
+											{ name: 'Not Equal', value: 'not_equal' },
+											{ name: 'Starts With', value: 'starts_with' },
+										],
+										default: 'equal',
+										description: 'Not every operator works on every type of field',
+									},
+									{
+										displayName: 'Value',
+										name: 'value',
+										type: 'string',
+										default: '',
+										displayOptions: {
+											hide: { operator: ['is_empty', 'is_false', 'is_not_empty', 'is_true'] },
+										},
+										description:
+											'For "Is One Of" and "Is Not One Of", separate up to 20 values with commas. Write dates like 2026-01-31T09:00:00+01:00.',
+									},
 								],
-								default: 'equal',
-								description: 'Not every operator works on every type of field',
-							},
-							{
-								displayName: 'Value',
-								name: 'value',
-								type: 'string',
-								default: '',
-								displayOptions: {
-									hide: { operator: ['is_empty', 'is_false', 'is_not_empty', 'is_true'] },
-								},
-								description:
-									'For "Is One Of" and "Is Not One Of", separate up to 20 values with commas. Write dates like 2026-01-31T09:00:00+01:00.',
 							},
 						],
 					},
+					{
+						displayName: 'Date Field',
+						name: 'dateField',
+						type: 'options',
+						options: [
+							{ name: 'Created', value: 'created' },
+							{ name: 'Created or Modified', value: 'createdOrModified' },
+							{ name: 'Modified', value: 'modified' },
+						],
+						default: 'createdOrModified',
+						description:
+							'Which date After and Before look at. If you do not add this, it is Created or Modified.',
+					},
 				],
-			},
-			{
-				displayName: 'Combine Conditions',
-				name: 'combine',
-				type: 'options',
-				options: [
-					{ name: 'All Must Match (AND)', value: 'AND' },
-					{ name: 'Any Can Match (OR)', value: 'OR' },
-				],
-				default: 'AND',
-				description: 'How to combine the conditions with each other',
 			},
 			{
 				displayName: 'Output',
 				name: 'output',
 				type: 'options',
+				required: true,
 				options: [
 					{
 						name: 'CSV File',
@@ -247,16 +257,8 @@ export class ZohoCrmBulkExport implements INodeType {
 					pollInterval?: number;
 				};
 
-				const criteria = buildCriteria(
-					{
-						dateFilter: this.getNodeParameter('dateFilter', i) as string,
-						after: this.getNodeParameter('after', i, ''),
-						before: this.getNodeParameter('before', i, ''),
-						conditions: this.getNodeParameter('conditions.values', i, []) as Condition[],
-						combine: this.getNodeParameter('combine', i) as string,
-					},
-					this.getTimezone(),
-				);
+				const filters = this.getNodeParameter('filters', i, {}) as Filters;
+				const criteria = buildCriteria(filters, this.getTimezone());
 
 				const asFile = this.getNodeParameter('output', i) === 'file';
 				const returnAll = asFile || (this.getNodeParameter('returnAll', i) as boolean);

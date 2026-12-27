@@ -24,8 +24,6 @@ async function run(
 	const parameters = {
 		module: 'Contacts',
 		fields: ['Last_Name', 'Email'],
-		dateFilter: 'none',
-		combine: 'AND',
 		output: 'rows',
 		returnAll: true,
 		options,
@@ -167,8 +165,7 @@ test('lists the fields of the chosen module', async () => {
 
 test('sends the filters to Zoho', async () => {
 	const { requests } = await run([created, completed(), zip], {
-		dateFilter: 'modified',
-		after: '2026-01-01T00:00:00',
+		filters: { dateField: 'modified', after: '2026-01-01T00:00:00' },
 	});
 	assert.deepEqual(requests[0].body.query.criteria, {
 		field: { api_name: 'Modified_Time' },
